@@ -8,13 +8,23 @@ import urllib.request
 import cv2
 import numpy as np
 
-_FACE_CASCADE = cv2.CascadeClassifier(
-    cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-)
+import os
+
+_HAAR_CANDIDATES = [
+    os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+    if hasattr(cv2, "data")
+    else "",
+    "/usr/share/opencv4/haarcascades/haarcascade_frontalface_default.xml",
+    "/usr/share/opencv/haarcascades/haarcascade_frontalface_default.xml",
+]
+_HAAR_PATH = next((p for p in _HAAR_CANDIDATES if p and os.path.exists(p)), "")
+_FACE_CASCADE = cv2.CascadeClassifier(_HAAR_PATH) if _HAAR_PATH else None
 
 
 def _auto_crop_instance(instance_150) -> list:
     """Recibe una matriz (150, 150, 1) en [0, 1], detecta y alinea el rostro principal si existe."""
+    if _FACE_CASCADE is None or _FACE_CASCADE.empty():
+        return instance_150
     arr = np.asarray(instance_150, dtype=np.float32)
     if arr.shape != (150, 150, 1):
         return instance_150

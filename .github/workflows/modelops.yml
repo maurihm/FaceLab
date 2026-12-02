@@ -15,27 +15,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.9
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
-          cache: "pip"
-
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Train FaceLab CNN model (if dataset is present)
-        run: |
-          if [ -d "dataset-face-lab" ]; then
-            python Entrenamiento.py
-          else
-            echo "Usando modelo SavedModel exportado en faces-model/"
-          fi
-
       - name: Verify exported SavedModel
-        run: ls -la faces-model/1
+        run: ls -la faces-model/1/saved_model.pb faces-model/1/variables
 
       - name: Docker Hub Login
         env:
@@ -44,26 +25,13 @@ jobs:
         run: |
           echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin
 
-      - name: Download and run TensorFlow Serving base container
-        run: docker run -d --name serving_base tensorflow/serving
-
-      - name: Copy FaceLab SavedModel into container
-        env:
-          MODEL_NAME: ${{ secrets.MODEL_NAME || 'faces-model' }}
-        run: docker cp "$MODEL_NAME" "serving_base:/models/$MODEL_NAME"
-
-      - name: Commit custom TensorFlow Serving image
+      - name: Build and push FaceLab TensorFlow Serving image
         env:
           DOCKER_USER: ${{ secrets.DOCKER_USER }}
           MODEL_NAME: ${{ secrets.MODEL_NAME || 'faces-model' }}
         run: |
-          docker commit --change "ENV MODEL_NAME $MODEL_NAME" serving_base "$DOCKER_USER/tensorflow-$MODEL_NAME:${{ github.sha }}"
-          docker tag "$DOCKER_USER/tensorflow-$MODEL_NAME:${{ github.sha }}" "$DOCKER_USER/tensorflow-$MODEL_NAME:latest"
-
-      - name: Push Docker image to Docker Hub
-        env:
-          DOCKER_USER: ${{ secrets.DOCKER_USER }}
-          MODEL_NAME: ${{ secrets.MODEL_NAME || 'faces-model' }}
-        run: |
-          docker push "$DOCKER_USER/tensorflow-$MODEL_NAME:${{ github.sha }}"
-          docker push "$DOCKER_USER/tensorflow-$MODEL_NAME:latest"
+          IMAGE_TAG="$DOCKER_USER/tensorflow-$MODEL_NAME:${{ github.sha }}"
+          IMAGE_LATEST="$DOCKER_USER/tensorflow-$MODEL_NAME:latest"
+          docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
+          docker push "$IMAGE_TAG"
+          docker push "$IMAGE_LATEST"

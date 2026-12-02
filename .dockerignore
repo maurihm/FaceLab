@@ -1,10 +1,12 @@
 .venv/
 venv/
 dataset-face-lab/
+fotos-originales/
 facelab_flutter/
 graphs/
 postman/
 *.pdf
 *.py
+!cors_proxy.py
 __pycache__/
 .git/
