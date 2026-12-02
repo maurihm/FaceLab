@@ -2,13 +2,14 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import mimetypes
+import os
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import cv2
 import numpy as np
-
-import os
 
 _HAAR_CANDIDATES = [
     os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
@@ -49,6 +50,7 @@ def _auto_crop_instance(instance_150) -> list:
 
 class CORSProxyHandler(BaseHTTPRequestHandler):
     target_base = "http://localhost:8502"
+    web_dir = "/app/web"
 
     def _send_cors_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -102,8 +104,45 @@ class CORSProxyHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(f'{{"error": "{e}"}}'.encode("utf-8"))
 
+    def _serve_static(self, head_only: bool = False):
+        if not os.path.isdir(self.web_dir):
+            self.send_response(404)
+            self.end_headers()
+            return
+
+        rel_path = urllib.parse.unquote(self.path.split("?", 1)[0]).lstrip("/")
+        if not rel_path:
+            rel_path = "index.html"
+        full_path = os.path.abspath(os.path.join(self.web_dir, rel_path))
+        if not full_path.startswith(os.path.abspath(self.web_dir)) or not os.path.isfile(full_path):
+            full_path = os.path.join(self.web_dir, "index.html")
+
+        mime_type, _ = mimetypes.guess_type(full_path)
+        mime_type = mime_type or "application/octet-stream"
+        with open(full_path, "rb") as f:
+            data = f.read()
+
+        self.send_response(200)
+        self._send_cors_headers()
+        self.send_header("Content-Type", mime_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(data)
+
+    def do_HEAD(self):
+        if self.path.startswith("/v1/"):
+            self.send_response(200)
+            self._send_cors_headers()
+            self.end_headers()
+        else:
+            self._serve_static(head_only=True)
+
     def do_GET(self):
-        self._forward("GET")
+        if self.path.startswith("/v1/"):
+            self._forward("GET")
+        else:
+            self._serve_static(head_only=False)
 
     def do_POST(self):
         self._forward("POST")

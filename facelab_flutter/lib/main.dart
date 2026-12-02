@@ -38,10 +38,18 @@ class FaceLabScreen extends StatefulWidget {
 
 class _FaceLabScreenState extends State<FaceLabScreen> {
   static const List<String> _clases = ['Alessandro', 'Iris', 'Mauricio', 'Roberto'];
+  static String _defaultEndpoint() {
+    if (!kIsWeb) {
+      return 'http://localhost:8502/v1/models/faces-model:predict';
+    }
+    if (Uri.base.port == 8085) {
+      return 'http://localhost:8502/v1/models/faces-model:predict';
+    }
+    return '${Uri.base.origin}/v1/models/faces-model:predict';
+  }
+
   final TextEditingController _urlController = TextEditingController(
-    text: kIsWeb
-        ? 'http://localhost:8503/v1/models/faces-model:predict'
-        : 'http://localhost:8502/v1/models/faces-model:predict',
+    text: _defaultEndpoint(),
   );
   final ImagePicker _picker = ImagePicker();
 

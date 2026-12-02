@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY faces-model /models/faces-model
+COPY web_dist /app/web
 COPY cors_proxy.py /app/cors_proxy.py
 COPY start_serving.sh /app/start_serving.sh
 RUN chmod +x /app/start_serving.sh
