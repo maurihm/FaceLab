@@ -12,15 +12,15 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 import tensorflow as tf
-from tensorflow.keras import Sequential
+from tensorflow.keras import Model
 from tensorflow.keras.layers import (
-    BatchNormalization,
-    Conv2D,
+    Concatenate,
     Dense,
     Dropout,
-    Flatten,
-    LayerNormalization,
-    MaxPooling2D,
+    GlobalAveragePooling2D,
+    Input,
+    Rescaling,
+    Resizing,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -81,9 +81,9 @@ def random_augment(gray_150: np.ndarray) -> np.ndarray:
         img = cv2.flip(img, 1)
 
     angle = float(rng.uniform(-22.0, 22.0))
-    scale = float(rng.uniform(0.90, 1.15))
-    tx = float(rng.uniform(-8.0, 8.0))
-    ty = float(rng.uniform(-8.0, 8.0))
+    scale = float(rng.uniform(0.88, 1.15))
+    tx = float(rng.uniform(-10.0, 10.0))
+    ty = float(rng.uniform(-10.0, 10.0))
     M = cv2.getRotationMatrix2D((75.0, 75.0), angle, scale)
     M[0, 2] += tx
     M[1, 2] += ty
@@ -92,7 +92,6 @@ def random_augment(gray_150: np.ndarray) -> np.ndarray:
     if rng.random() < 0.5:
         img = clahe.apply(img)
 
-    # Variación de gamma, contraste y brillo
     gamma = float(rng.uniform(0.65, 1.45))
     img_f = np.power(img.astype(np.float32) / 255.0, gamma)
     alpha = float(rng.uniform(0.75, 1.25))
@@ -138,7 +137,6 @@ with open(os.path.join(BASE_DIR, "classes.json"), "w", encoding="utf-8") as f:
     json.dump(classes_map, f, indent=2, ensure_ascii=False)
 print(f"Mapa de clases guardado en classes.json: {classes_map}")
 
-# Split ANTES de aumentar para evitar cualquier fuga de datos entre train y test
 X_train_raw, X_test_raw, y_train_raw, y_test_raw = train_test_split(
     raw_images,
     labels_encoded,
@@ -147,7 +145,6 @@ X_train_raw, X_test_raw, y_train_raw, y_test_raw = train_test_split(
     stratify=labels_encoded,
 )
 
-# Construcción del conjunto de entrenamiento multiescala e invariante al fondo/iluminación
 aug_images = []
 aug_labels = []
 
@@ -157,7 +154,6 @@ for img, lbl in zip(X_train_raw, y_train_raw):
     medium_crop = crop_with_pad(img, box, pad_ratio=0.14)
     masked_full = mask_background_outside_face(img, box)
 
-    # Vistas base y aumentadas (rotación, iluminación, escala, sin atajos de fondo)
     aug_images.extend([
         tight_crop,
         clahe.apply(tight_crop),
@@ -171,7 +167,6 @@ perm = rng.permutation(len(aug_images))
 X_train = (np.array(aug_images, dtype=np.float32)[perm] / 255.0).reshape(-1, 150, 150, 1)
 y_train = np.array(aug_labels)[perm]
 
-# Evaluación tanto en imágenes originales como en recortes faciales de test
 X_test_orig = (X_test_raw.astype(np.float32) / 255.0).reshape(-1, 150, 150, 1)
 X_test_crops = np.array(
     [crop_with_pad(im, detect_face_box(im), pad_ratio=0.08) for im in X_test_raw],
@@ -183,50 +178,73 @@ y_val = np.concatenate([y_test_raw, y_test_raw], axis=0)
 
 print(f"Total muestras entrenamiento aumentado: {len(X_train)} | Muestras validación: {len(X_val)}")
 
-# Modelo CNN de FaceLab con estandarización pura por imagen (sin sesgo espacial) y regularización
-model = Sequential([
-    LayerNormalization(axis=[1, 2, 3], center=False, scale=False, input_shape=(150, 150, 1)),
-    Conv2D(32, (3, 3), activation="relu"),
-    MaxPooling2D((2, 2)),
-    BatchNormalization(),
-    Conv2D(64, (3, 3), activation="relu"),
-    MaxPooling2D((2, 2)),
-    BatchNormalization(),
-    Conv2D(128, (3, 3), activation="relu"),
-    MaxPooling2D((2, 2)),
-    BatchNormalization(),
-    Conv2D(128, (3, 3), activation="relu"),
-    MaxPooling2D((2, 2)),
-    Flatten(),
-    Dropout(0.5),
-    Dense(64, activation="relu"),
-    Dropout(0.3),
-    Dense(len(listaPersonas), activation="softmax"),
-])
+# Transfer Learning con MobileNetV2 manteniendo entrada externa (150, 150, 1)
+inp = Input(shape=(150, 150, 1), name="conv2d_input")
+x = Resizing(160, 160)(inp)
+x = Rescaling(2.0, offset=-1.0)(x)
+x = Concatenate(axis=-1)([x, x, x])
 
-model.summary()
-
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=8e-4),
-    loss="sparse_categorical_crossentropy",
-    metrics=["accuracy"],
+base_model = tf.keras.applications.MobileNetV2(
+    input_shape=(160, 160, 3),
+    include_top=False,
+    weights="imagenet",
 )
+base_model.trainable = False
+
+x = base_model(x, training=False)
+x = GlobalAveragePooling2D()(x)
+x = Dropout(0.4)(x)
+x = Dense(128, activation="relu")(x)
+x = Dropout(0.3)(x)
+out = Dense(len(listaPersonas), activation="softmax")(x)
+
+model = Model(inputs=inp, outputs=out)
+model.summary()
 
 graphs_dir = os.path.join(BASE_DIR, "graphs")
 os.makedirs(graphs_dir, exist_ok=True)
-callbacks = [
-    tf.keras.callbacks.TensorBoard(log_dir=graphs_dir, histogram_freq=0, write_graph=True),
-    tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=2, verbose=1),
-    tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=4, restore_best_weights=True),
-]
+tb_cb = tf.keras.callbacks.TensorBoard(log_dir=graphs_dir, histogram_freq=0, write_graph=True)
 
+# Fase 1: Entrenar cabeza clasificadora con MobileNetV2 congelado
+print("\n--- Fase 1: Feature Extraction (MobileNetV2 congelado) ---")
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
+)
 model.fit(
     X_train,
     y_train,
     batch_size=64,
-    epochs=8,
+    epochs=3,
     validation_data=(X_val, y_val),
-    callbacks=callbacks,
+    callbacks=[tb_cb],
+)
+
+# Fase 2: Fine-tuning de las últimas 30 capas de MobileNetV2
+print("\n--- Fase 2: Fine-Tuning (últimas 30 capas) ---")
+base_model.trainable = True
+for layer in base_model.layers[:-30]:
+    layer.trainable = False
+for layer in base_model.layers:
+    if isinstance(layer, tf.keras.layers.BatchNormalization):
+        layer.trainable = False
+
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
+)
+model.fit(
+    X_train,
+    y_train,
+    batch_size=64,
+    epochs=4,
+    validation_data=(X_val, y_val),
+    callbacks=[
+        tb_cb,
+        tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=2, restore_best_weights=True),
+    ],
 )
 
 loss_orig, acc_orig = model.evaluate(X_test_orig, y_test_raw, verbose=0)
