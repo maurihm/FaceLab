@@ -1,11 +1,12 @@
 # FaceLab - Reconocimiento Facial (CNN + TensorFlow Serving + CI/CD + Flutter)
 
-Implementación completa del ejercicio **FaceLab** (*Intro Deep Learning - Sesión 4*), entrenando una red neuronal convolucional (CNN) en **TensorFlow / Keras** para clasificar rostros en escala de grises (`150x150x1`) entre las clases:
+Implementación completa del ejercicio **FaceLab** (*Intro Deep Learning - Sesión 4*), entrenando una red neuronal convolucional (CNN) en **TensorFlow / Keras** para clasificar rostros en escala de grises (`150x150x1`) entre tres personas:
 
 | Índice | Persona | Imágenes en dataset |
 | :---: | :--- | :---: |
 | `0` | **Alessandro** | 560 |
 | `1` | **Mauricio** | 543 |
+| `2` | **Roberto** | 501 |
 
 ---
 
@@ -19,6 +20,7 @@ FaceLab/
 ├── Entrenamiento.py               # Entrenamiento de la CNN y exportación a SavedModel
 ├── PruebaModelo.py                # Prueba local del SavedModel (imágenes o cámara web en vivo)
 ├── AlmacenarRostros.py            # Utilidad OpenCV para capturar nuevos rostros 150x150
+├── PrepararRostros.py             # Recorta rostros 150x150 desde fotos grandes (p. ej. 4000x2252)
 ├── faces_client.py                # Cliente Python REST para TensorFlow Serving (:predict)
 ├── classes.json                   # Mapeo de índices de salida a nombres de personas
 ├── requirements.txt               # Dependencias Python (TensorFlow 2.13.1, Keras 2.13.1, OpenCV, etc.)
@@ -50,7 +52,7 @@ python Entrenamiento.py
 
 - **Arquitectura CNN (diapositiva 32):**
   `Conv2D(32, 3x3, relu, input=(150,150,1))` → `MaxPooling2D(2x2)` → `Conv2D(64, 3x3, relu)` → `MaxPooling2D(2x2)` → `Flatten()` → `Dense(64, relu)` → `Dense(2, softmax)`.
-- **Resultado en validación/prueba (20%):** `Accuracy: 100.00%`.
+- **Resultado en prueba (20%, separado antes de aumentar datos):** `99.07%` en imágenes completas y `99.38%` en recortes faciales.
 - Exporta automáticamente el modelo a `faces-model/1/` y los eventos de **TensorBoard** a `graphs/`.
 
 ### Visualizar en TensorBoard
@@ -164,3 +166,16 @@ Dentro de la app puedes:
 - Editar el endpoint REST (`localhost:8502` o tu URL de Render).
 - Elegir una imagen desde **Cámara**, **Galería** o usar los botones rápidos **Muestra Alessandro** y **Muestra Mauricio**.
 - Enviar la imagen al modelo y visualizar la persona identificada, su probabilidad y la latencia en milisegundos.
+
+
+---
+
+## 7. Agregar una persona nueva a partir de fotos grandes
+
+El peso del archivo no afecta el tiempo de entrenamiento (la red siempre recibe 150x150), pero cargar y detectar caras en fotos de 4000 px sí hace lento el preprocesamiento. Por eso se recortan una sola vez:
+
+```bash
+python PrepararRostros.py --origen fotos-originales/Roberto --persona Roberto
+```
+
+Luego agrega el nombre a `listaPersonas` en `Entrenamiento.py`, `faces_client.py`, `PruebaModelo.py` y `facelab_flutter/assets/json/index.json`, y reentrena. `fotos-originales/` está en `.gitignore`.

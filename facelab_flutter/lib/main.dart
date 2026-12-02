@@ -37,6 +37,7 @@ class FaceLabScreen extends StatefulWidget {
 }
 
 class _FaceLabScreenState extends State<FaceLabScreen> {
+  static const List<String> _clases = ['Alessandro', 'Mauricio', 'Roberto'];
   final TextEditingController _urlController = TextEditingController(
     text: kIsWeb
         ? 'http://localhost:8503/v1/models/faces-model:predict'
@@ -348,6 +349,14 @@ class _FaceLabScreenState extends State<FaceLabScreen> {
                       icon: const Icon(Icons.person_outline),
                       label: const Text('Muestra Mauricio'),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: () => _loadSampleAsset(
+                        'assets/samples/roberto_sample.jpg',
+                        'Muestra: Roberto',
+                      ),
+                      icon: const Icon(Icons.person_outline),
+                      label: const Text('Muestra Roberto'),
+                    ),
                   ],
                 ),
                 if (_predictedName != null && _probabilities != null) ...[
@@ -367,15 +376,13 @@ class _FaceLabScreenState extends State<FaceLabScreen> {
                                 ?.copyWith(fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 8),
-                          Text(
-                            'Alessandro (0): ${(_probabilities![0] * 100).toStringAsFixed(2)}%',
-                          ),
-                          LinearProgressIndicator(value: _probabilities![0]),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Mauricio (1): ${(_probabilities![1] * 100).toStringAsFixed(2)}%',
-                          ),
-                          LinearProgressIndicator(value: _probabilities![1]),
+                          for (int i = 0; i < _probabilities!.length; i++) ...[
+                            Text(
+                              '${_clases[i]} ($i): ${(_probabilities![i] * 100).toStringAsFixed(2)}%',
+                            ),
+                            LinearProgressIndicator(value: _probabilities![i]),
+                            const SizedBox(height: 8),
+                          ],
                           if (_latencyMs != null) ...[
                             const SizedBox(height: 8),
                             Text(

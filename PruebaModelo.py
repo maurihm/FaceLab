@@ -15,7 +15,7 @@ from faces_client import smart_face_crop_150
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "faces-model", "1")
-LISTA_PERSONAS = ["Alessandro", "Mauricio"]
+LISTA_PERSONAS = ["Alessandro", "Mauricio", "Roberto"]
 
 
 def preprocess_image(image_path: str) -> np.ndarray:

@@ -25,7 +25,7 @@ from tensorflow.keras.layers import (
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 dataPath = os.path.join(BASE_DIR, "dataset-face-lab")
-listaPersonas = ["Alessandro", "Mauricio"]
+listaPersonas = ["Alessandro", "Mauricio", "Roberto"]
 
 rng = np.random.default_rng(42)
 face_cascade = cv2.CascadeClassifier(

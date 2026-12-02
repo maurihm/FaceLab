@@ -8,5 +8,6 @@ void main() {
     expect(find.text('FaceLab - TensorFlow Serving'), findsOneWidget);
     expect(find.text('Muestra Alessandro'), findsOneWidget);
     expect(find.text('Muestra Mauricio'), findsOneWidget);
+    expect(find.text('Muestra Roberto'), findsOneWidget);
   });
 }

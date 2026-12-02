@@ -11,7 +11,7 @@ DEFAULT_SERVER_URL = os.environ.get(
     "SERVER_URL",
     "http://localhost:8502/v1/models/faces-model:predict",
 )
-CLASSES_LABELS = ["Alessandro", "Mauricio"]
+CLASSES_LABELS = ["Alessandro", "Mauricio", "Roberto"]
 
 _FACE_CASCADE = cv2.CascadeClassifier(
     cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
