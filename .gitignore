@@ -1,0 +1,10 @@
+.venv/
+venv/
+tensorflow-2.0/
+__pycache__/
+*.pyc
+graphs/
+facelab_flutter/.dart_tool/
+facelab_flutter/build/
+facelab_flutter/.flutter-plugins
+facelab_flutter/.flutter-plugins-dependencies

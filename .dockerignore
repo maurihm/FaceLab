@@ -1,0 +1,10 @@
+.venv/
+venv/
+dataset-face-lab/
+facelab_flutter/
+graphs/
+postman/
+*.pdf
+*.py
+__pycache__/
+.git/

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: tensorflow-faces-model
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: MODEL_NAME
+        value: faces-model
+      - key: PORT
+        value: "8501"
