@@ -37,7 +37,7 @@ class FaceLabScreen extends StatefulWidget {
 }
 
 class _FaceLabScreenState extends State<FaceLabScreen> {
-  static const List<String> _clases = ['Alessandro', 'Mauricio', 'Roberto'];
+  static const List<String> _clases = ['Alessandro', 'Iris', 'Mauricio', 'Roberto'];
   final TextEditingController _urlController = TextEditingController(
     text: kIsWeb
         ? 'http://localhost:8503/v1/models/faces-model:predict'
@@ -340,6 +340,14 @@ class _FaceLabScreenState extends State<FaceLabScreen> {
                       ),
                       icon: const Icon(Icons.person_outline),
                       label: const Text('Muestra Alessandro'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _loadSampleAsset(
+                        'assets/samples/iris_sample.jpg',
+                        'Muestra: Iris',
+                      ),
+                      icon: const Icon(Icons.person_outline),
+                      label: const Text('Muestra Iris'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _loadSampleAsset(

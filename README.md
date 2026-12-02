@@ -1,12 +1,13 @@
 # FaceLab - Reconocimiento Facial (CNN + TensorFlow Serving + CI/CD + Flutter)
 
-Implementación completa del ejercicio **FaceLab** (*Intro Deep Learning - Sesión 4*), entrenando una red neuronal convolucional (CNN) en **TensorFlow / Keras** para clasificar rostros en escala de grises (`150x150x1`) entre tres personas:
+Implementación completa del ejercicio **FaceLab** (*Intro Deep Learning - Sesión 4*), entrenando una red neuronal convolucional (CNN) en **TensorFlow / Keras** para clasificar rostros en escala de grises (`150x150x1`) entre cuatro personas:
 
 | Índice | Persona | Imágenes en dataset |
 | :---: | :--- | :---: |
 | `0` | **Alessandro** | 560 |
-| `1` | **Mauricio** | 543 |
-| `2` | **Roberto** | 501 |
+| `1` | **Iris** | 427 |
+| `2` | **Mauricio** | 543 |
+| `3` | **Roberto** | 501 |
 
 ---
 
