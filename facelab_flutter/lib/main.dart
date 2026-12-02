@@ -95,10 +95,9 @@ class _FaceLabScreenState extends State<FaceLabScreen> {
       throw const FormatException('Formato de imagen no soportado.');
     }
 
-    final img.Image resized = img.copyResize(
+    final img.Image resized = img.copyResizeCropSquare(
       decoded,
-      width: 150,
-      height: 150,
+      size: 150,
       interpolation: img.Interpolation.linear,
     );
 

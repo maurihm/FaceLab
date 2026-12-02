@@ -2,8 +2,8 @@ import argparse
 import json
 import os
 
+import cv2
 import numpy as np
-from PIL import Image
 import requests
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -13,13 +13,44 @@ DEFAULT_SERVER_URL = os.environ.get(
 )
 CLASSES_LABELS = ["Alessandro", "Mauricio"]
 
+_FACE_CASCADE = cv2.CascadeClassifier(
+    cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+)
+
+
+def smart_face_crop_150(gray: np.ndarray) -> np.ndarray:
+    """Detecta y recorta el rostro principal (incluso ligeramente inclinado) preservando proporción."""
+    h, w = gray.shape[:2]
+    for angle in (0, -15, 15, -25, 25):
+        if angle == 0:
+            work = gray
+        else:
+            M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+            work = cv2.warpAffine(gray, M, (w, h), borderMode=cv2.BORDER_REFLECT_101)
+
+        faces = _FACE_CASCADE.detectMultiScale(work, scaleFactor=1.1, minNeighbors=4)
+        if len(faces) > 0:
+            x, y, fw, fh = max(faces, key=lambda b: b[2] * b[3])
+            pad_x, pad_y = int(fw * 0.08), int(fh * 0.08)
+            x0, y0 = max(0, x - pad_x), max(0, y - pad_y)
+            x1, y1 = min(w, x + fw + pad_x), min(h, y + fh + pad_y)
+            return cv2.resize(work[y0:y1, x0:x1], (150, 150), interpolation=cv2.INTER_LINEAR)
+
+    # Fallback: recorte cuadrado central sin deformar relación de aspecto
+    side = min(h, w)
+    y0 = (h - side) // 2
+    x0 = (w - side) // 2
+    return cv2.resize(gray[y0 : y0 + side, x0 : x0 + side], (150, 150), interpolation=cv2.INTER_LINEAR)
+
 
 def preprocess_for_serving(image_path: str) -> list:
-    """Convierte una imagen a escala de grises 150x150 normalizada [0,1] con shape (1, 150, 150, 1)."""
-    img = Image.open(image_path).convert("L").resize((150, 150))
-    img_array = np.asarray(img, dtype=np.float32) / 255.0
-    img_array = np.expand_dims(img_array, axis=-1)  # (150, 150, 1)
-    img_batch = np.expand_dims(img_array, axis=0)   # (1, 150, 150, 1)
+    """Convierte una imagen a recorte facial en escala de grises 150x150 [0,1] con shape (1, 150, 150, 1)."""
+    gray = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if gray is None:
+        raise FileNotFoundError(f"No se pudo abrir la imagen: {image_path}")
+    face_150 = smart_face_crop_150(gray)
+    img_array = face_150.astype(np.float32) / 255.0
+    img_batch = img_array.reshape(1, 150, 150, 1)
     return img_batch.tolist()
 
 

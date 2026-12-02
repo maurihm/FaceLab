@@ -11,6 +11,8 @@ import cv2
 import numpy as np
 import tensorflow as tf
 
+from faces_client import smart_face_crop_150
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "faces-model", "1")
 LISTA_PERSONAS = ["Alessandro", "Mauricio"]
@@ -20,8 +22,8 @@ def preprocess_image(image_path: str) -> np.ndarray:
     img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
     if img is None:
         raise FileNotFoundError(f"No se pudo leer la imagen: {image_path}")
-    img_resized = cv2.resize(img, (150, 150), interpolation=cv2.INTER_AREA)
-    img_norm = img_resized.astype(np.float32) / 255.0
+    face_150 = smart_face_crop_150(img)
+    img_norm = face_150.astype(np.float32) / 255.0
     return img_norm.reshape(1, 150, 150, 1)
 
 
@@ -33,7 +35,7 @@ def probar_imagenes(model, image_paths):
         nombre = LISTA_PERSONAS[idx]
         confianza = float(predictions[idx]) * 100.0
         print(
-            f"Imagen: {os.path.relpath(path, BASE_DIR)} -> "
+            f"Imagen: {path} -> "
             f"Predicción: {nombre} (clase {idx}, confianza {confianza:.2f}%) | "
             f"Probabilidades: {np.round(predictions, 4).tolist()}"
         )
@@ -55,11 +57,14 @@ def probar_webcam(model):
             break
 
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.3, minNeighbors=5)
+        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=5)
 
         for (x, y, w, h) in faces:
-            face_roi = gray[y : y + h, x : x + w]
-            face_resized = cv2.resize(face_roi, (150, 150), interpolation=cv2.INTER_AREA)
+            pad_x, pad_y = int(w * 0.08), int(h * 0.08)
+            x0, y0 = max(0, x - pad_x), max(0, y - pad_y)
+            x1, y1 = min(gray.shape[1], x + w + pad_x), min(gray.shape[0], y + h + pad_y)
+            face_roi = gray[y0:y1, x0:x1]
+            face_resized = cv2.resize(face_roi, (150, 150), interpolation=cv2.INTER_LINEAR)
             face_input = (face_resized.astype(np.float32) / 255.0).reshape(1, 150, 150, 1)
 
             prediction = model.predict(face_input, verbose=0)[0]

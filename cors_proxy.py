@@ -1,8 +1,40 @@
-"""Proxy HTTP con soporte CORS para conectar Flutter Web con TensorFlow Serving local."""
+"""Proxy HTTP con soporte CORS y detección automática de rostro para conectar Flutter Web con TensorFlow Serving."""
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import urllib.error
 import urllib.request
+
+import cv2
+import numpy as np
+
+_FACE_CASCADE = cv2.CascadeClassifier(
+    cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+)
+
+
+def _auto_crop_instance(instance_150) -> list:
+    """Recibe una matriz (150, 150, 1) en [0, 1], detecta y alinea el rostro principal si existe."""
+    arr = np.asarray(instance_150, dtype=np.float32)
+    if arr.shape != (150, 150, 1):
+        return instance_150
+    gray = np.clip(arr[:, :, 0] * 255.0, 0, 255).astype(np.uint8)
+    h, w = gray.shape
+    for angle in (0, -15, 15, -25, 25):
+        if angle == 0:
+            work = gray
+        else:
+            M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+            work = cv2.warpAffine(gray, M, (w, h), borderMode=cv2.BORDER_REFLECT_101)
+        faces = _FACE_CASCADE.detectMultiScale(work, scaleFactor=1.08, minNeighbors=4, minSize=(45, 45))
+        if len(faces) > 0:
+            x, y, fw, fh = max(faces, key=lambda b: b[2] * b[3])
+            pad_x, pad_y = int(fw * 0.08), int(fh * 0.08)
+            x0, y0 = max(0, x - pad_x), max(0, y - pad_y)
+            x1, y1 = min(w, x + fw + pad_x), min(h, y + fh + pad_y)
+            cropped = cv2.resize(work[y0:y1, x0:x1], (150, 150), interpolation=cv2.INTER_LINEAR)
+            return (cropped.astype(np.float32) / 255.0).reshape(150, 150, 1).tolist()
+    return instance_150
 
 
 class CORSProxyHandler(BaseHTTPRequestHandler):
@@ -21,8 +53,17 @@ class CORSProxyHandler(BaseHTTPRequestHandler):
     def _forward(self, method: str):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length > 0 else None
-        target_url = f"{self.target_base}{self.path}"
 
+        if method == "POST" and body and self.path.endswith(":predict"):
+            try:
+                payload = json.loads(body.decode("utf-8"))
+                if "instances" in payload and isinstance(payload["instances"], list):
+                    payload["instances"] = [_auto_crop_instance(inst) for inst in payload["instances"]]
+                    body = json.dumps(payload).encode("utf-8")
+            except Exception:
+                pass
+
+        target_url = f"{self.target_base}{self.path}"
         req = urllib.request.Request(
             target_url,
             data=body,
@@ -66,5 +107,5 @@ if __name__ == "__main__":
 
     CORSProxyHandler.target_base = args.target.rstrip("/")
     server = ThreadingHTTPServer(("0.0.0.0", args.port), CORSProxyHandler)
-    print(f"Proxy CORS activo en http://localhost:{args.port} -> {CORSProxyHandler.target_base}")
+    print(f"Proxy CORS + FaceCrop activo en http://localhost:{args.port} -> {CORSProxyHandler.target_base}")
     server.serve_forever()
