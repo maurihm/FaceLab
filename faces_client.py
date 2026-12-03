@@ -1,4 +1,5 @@
 import json
+import sys
 import numpy as np
 from PIL import Image, ImageOps
 import requests
@@ -8,7 +9,8 @@ classes_labels = ['Alessandro', 'Fernanda', 'Iris', 'Mauricio', 'Roberto']
 
 
 def main():
-    img = ImageOps.exif_transpose(Image.open('dataset-face-lab/Mauricio/rostro_0.jpg')).convert('L')
+    img_path = sys.argv[1] if len(sys.argv) > 1 else 'dataset-face-lab/Mauricio/rostro_0.jpg'
+    img = ImageOps.exif_transpose(Image.open(img_path)).convert('L')
     img = img.resize((150, 150))
     img_array = np.asarray(img, dtype=np.float32) / 255.0
     img_array = np.expand_dims(img_array, axis=-1)
