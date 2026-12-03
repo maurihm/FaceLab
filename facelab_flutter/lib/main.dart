@@ -71,7 +71,8 @@ class _FaceScreenState extends State<FaceScreen> {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return [];
 
-    final resized = img.copyResizeCropSquare(decoded, size: 150);
+    final oriented = img.bakeOrientation(decoded);
+    final resized = img.copyResizeCropSquare(oriented, size: 150);
 
     return List.generate(
       150,

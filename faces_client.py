@@ -1,6 +1,6 @@
 import json
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 import requests
 
 SERVER_URL = 'https://facelab-maurihm.onrender.com/v1/models/faces-model:predict'
@@ -8,7 +8,7 @@ classes_labels = ['Alessandro', 'Fernanda', 'Iris', 'Mauricio', 'Roberto']
 
 
 def main():
-    img = Image.open('dataset-face-lab/Mauricio/rostro_0.jpg').convert('L')
+    img = ImageOps.exif_transpose(Image.open('dataset-face-lab/Mauricio/rostro_0.jpg')).convert('L')
     img = img.resize((150, 150))
     img_array = np.asarray(img, dtype=np.float32) / 255.0
     img_array = np.expand_dims(img_array, axis=-1)

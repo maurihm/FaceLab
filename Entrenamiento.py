@@ -5,6 +5,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 from tensorflow.keras import Sequential
 from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
 import tensorflow as tf
 
 images = []
@@ -23,16 +24,26 @@ for nombrePersona in listaPersonas:
             images.append(img)
             labels.append(nombrePersona)
 
-images = np.array(images)
+images = np.array(images, dtype=np.float32)
 labels = np.array(labels)
 
 label_encoder = LabelEncoder()
 labels_encoded = label_encoder.fit_transform(labels)
 
-X_train, X_test, y_train, y_test = train_test_split(images, labels_encoded, test_size=0.2, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(
+    images, labels_encoded, test_size=0.2, random_state=42, stratify=labels_encoded
+)
 
-X_train = X_train / 255.0
-X_test = X_test / 255.0
+X_train = (X_train / 255.0).reshape(-1, 150, 150, 1)
+X_test = (X_test / 255.0).reshape(-1, 150, 150, 1)
+
+datagen = ImageDataGenerator(
+    rotation_range=15,
+    width_shift_range=0.1,
+    height_shift_range=0.1,
+    zoom_range=0.2,
+    horizontal_flip=True,
+)
 
 model = Sequential()
 model.add(Conv2D(32, (3, 3), activation='relu', input_shape=(150, 150, 1)))
@@ -45,7 +56,11 @@ model.add(Dense(len(listaPersonas), activation='softmax'))
 
 model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
 
-model.fit(X_train.reshape(-1, 150, 150, 1), y_train, epochs=10, validation_data=(X_test.reshape(-1, 150, 150, 1), y_test))
+model.fit(
+    datagen.flow(X_train, y_train, batch_size=32),
+    epochs=15,
+    validation_data=(X_test, y_test),
+)
 
 export_path = 'faces-model/1/'
 tf.keras.models.save_model(model, os.path.join('./', export_path))
