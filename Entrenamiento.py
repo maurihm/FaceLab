@@ -12,20 +12,12 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 import tensorflow as tf
-from tensorflow.keras import Model
-from tensorflow.keras.layers import (
-    Concatenate,
-    Dense,
-    Dropout,
-    GlobalAveragePooling2D,
-    Input,
-    Rescaling,
-    Resizing,
-)
+from tensorflow.keras import Sequential
+from tensorflow.keras.layers import Conv2D, Dense, Flatten, MaxPooling2D
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 dataPath = os.path.join(BASE_DIR, "dataset-face-lab")
-listaPersonas = ["Alessandro", "Iris", "Mauricio", "Roberto"]
+listaPersonas = ["Alessandro", "Fernanda", "Iris", "Mauricio", "Roberto"]
 
 rng = np.random.default_rng(42)
 face_cascade = cv2.CascadeClassifier(
@@ -59,7 +51,7 @@ def crop_with_pad(gray_img: np.ndarray, box, pad_ratio: float = 0.0) -> np.ndarr
 
 
 def mask_background_outside_face(gray_img: np.ndarray, box) -> np.ndarray:
-    """Reemplaza el fondo/ropa fuera del óvalo facial con intensidad aleatoria para evitar overfitting al fondo."""
+    """Reemplaza el fondo/ropa fuera del óvalo facial con intensidad aleatoria para reducir overfitting al fondo."""
     h, w = gray_img.shape[:2]
     x, y, fw, fh = box
     bg_val = float(rng.uniform(20, 235))
@@ -178,73 +170,38 @@ y_val = np.concatenate([y_test_raw, y_test_raw], axis=0)
 
 print(f"Total muestras entrenamiento aumentado: {len(X_train)} | Muestras validación: {len(X_val)}")
 
-# Transfer Learning con MobileNetV2 manteniendo entrada externa (150, 150, 1)
-inp = Input(shape=(150, 150, 1), name="conv2d_input")
-x = Resizing(160, 160)(inp)
-x = Rescaling(2.0, offset=-1.0)(x)
-x = Concatenate(axis=-1)([x, x, x])
+# Arquitectura CNN exacta del proyecto original (diapositiva 32 / IABunnies/Entrenamiento.py)
+model = Sequential()
+model.add(Conv2D(32, (3, 3), activation="relu", input_shape=(150, 150, 1)))
+model.add(MaxPooling2D((2, 2)))
+model.add(Conv2D(64, (3, 3), activation="relu"))
+model.add(MaxPooling2D((2, 2)))
+model.add(Flatten())
+model.add(Dense(64, activation="relu"))
+model.add(Dense(len(listaPersonas), activation="softmax"))
 
-base_model = tf.keras.applications.MobileNetV2(
-    input_shape=(160, 160, 3),
-    include_top=False,
-    weights="imagenet",
-)
-base_model.trainable = False
-
-x = base_model(x, training=False)
-x = GlobalAveragePooling2D()(x)
-x = Dropout(0.4)(x)
-x = Dense(128, activation="relu")(x)
-x = Dropout(0.3)(x)
-out = Dense(len(listaPersonas), activation="softmax")(x)
-
-model = Model(inputs=inp, outputs=out)
 model.summary()
+
+model.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
+)
 
 graphs_dir = os.path.join(BASE_DIR, "graphs")
 os.makedirs(graphs_dir, exist_ok=True)
-tb_cb = tf.keras.callbacks.TensorBoard(log_dir=graphs_dir, histogram_freq=0, write_graph=True)
+callbacks = [
+    tf.keras.callbacks.TensorBoard(log_dir=graphs_dir, histogram_freq=0, write_graph=True),
+    tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=3, restore_best_weights=True),
+]
 
-# Fase 1: Entrenar cabeza clasificadora con MobileNetV2 congelado
-print("\n--- Fase 1: Feature Extraction (MobileNetV2 congelado) ---")
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
-    loss="sparse_categorical_crossentropy",
-    metrics=["accuracy"],
-)
 model.fit(
     X_train,
     y_train,
     batch_size=64,
-    epochs=3,
+    epochs=10,
     validation_data=(X_val, y_val),
-    callbacks=[tb_cb],
-)
-
-# Fase 2: Fine-tuning de las últimas 30 capas de MobileNetV2
-print("\n--- Fase 2: Fine-Tuning (últimas 30 capas) ---")
-base_model.trainable = True
-for layer in base_model.layers[:-30]:
-    layer.trainable = False
-for layer in base_model.layers:
-    if isinstance(layer, tf.keras.layers.BatchNormalization):
-        layer.trainable = False
-
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),
-    loss="sparse_categorical_crossentropy",
-    metrics=["accuracy"],
-)
-model.fit(
-    X_train,
-    y_train,
-    batch_size=64,
-    epochs=4,
-    validation_data=(X_val, y_val),
-    callbacks=[
-        tb_cb,
-        tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=2, restore_best_weights=True),
-    ],
+    callbacks=callbacks,
 )
 
 loss_orig, acc_orig = model.evaluate(X_test_orig, y_test_raw, verbose=0)
@@ -252,6 +209,7 @@ loss_crop, acc_crop = model.evaluate(X_test_crops, y_test_raw, verbose=0)
 print(f"\nTest (imágenes completas) -> Loss: {loss_orig:.4f} | Accuracy: {acc_orig * 100:.2f}%")
 print(f"Test (recortes faciales)  -> Loss: {loss_crop:.4f} | Accuracy: {acc_crop * 100:.2f}%")
 
+# Guarda el modelo en formato SavedModel para TensorFlow Serving
 export_path = os.path.join(BASE_DIR, "faces-model", "1")
 tf.keras.models.save_model(model, export_path, save_format="tf")
 print(f"Modelo exportado exitosamente en: {export_path}")

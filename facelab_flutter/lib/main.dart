@@ -37,7 +37,13 @@ class FaceLabScreen extends StatefulWidget {
 }
 
 class _FaceLabScreenState extends State<FaceLabScreen> {
-  static const List<String> _clases = ['Alessandro', 'Iris', 'Mauricio', 'Roberto'];
+  static const List<String> _clases = [
+    'Alessandro',
+    'Fernanda',
+    'Iris',
+    'Mauricio',
+    'Roberto',
+  ];
   static String _defaultEndpoint() {
     if (!kIsWeb) {
       return 'http://localhost:8502/v1/models/faces-model:predict';
@@ -348,6 +354,14 @@ class _FaceLabScreenState extends State<FaceLabScreen> {
                       ),
                       icon: const Icon(Icons.person_outline),
                       label: const Text('Muestra Alessandro'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _loadSampleAsset(
+                        'assets/samples/fernanda_sample.jpg',
+                        'Muestra: Fernanda',
+                      ),
+                      icon: const Icon(Icons.person_outline),
+                      label: const Text('Muestra Fernanda'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _loadSampleAsset(
